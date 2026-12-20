@@ -1,13 +1,6 @@
 // Conexión con el servidor: configuración, cuentas (Clerk), subidas a Vercel Blob, links, QR y "mis proyectos".
 import { upload } from '@vercel/blob/client';
 import QRCode from 'qrcode';
-import { initBotId } from 'botid/client/core';
-
-// Anti-bots: se activa antes de cualquier llamada para que todas las peticiones protegidas lleven su firma
-try {
-  initBotId({ protect: [{ path: '/api/subir', method: 'POST' }, { path: '/api/modelos', method: 'POST' }] });
-} catch (e) { console.warn('BotID', e); }
-
 const CLAVE_SUBIDAS = 'app-arq:mis-subidas';
 
 export const nube = {

@@ -1,3 +1,4 @@
+import './antibots.js';
 import * as THREE from 'three';
 import './style.css';
 import { Visor } from './visor.js';
