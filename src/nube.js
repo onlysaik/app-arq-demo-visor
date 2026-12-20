@@ -26,9 +26,20 @@ export async function iniciarNube() {
 
 async function iniciarCuentas(clave) {
   try {
-    const { Clerk } = await import('@clerk/clerk-js');
-    const clerk = new Clerk(clave);
-    await clerk.load({ localization: undefined });
+    // Clerk con sus pantallas de ingreso: se carga desde el dominio de Clerk (sale de la clave pública)
+    const fapi = atob(clave.split('_')[2]).replace(/\$$/, '');
+    await new Promise((ok, mal) => {
+      const s = document.createElement('script');
+      s.src = `https://${fapi}/npm/@clerk/clerk-js@6/dist/clerk.browser.js`;
+      s.async = true;
+      s.crossOrigin = 'anonymous';
+      s.dataset.clerkPublishableKey = clave;
+      s.onload = ok;
+      s.onerror = () => mal(new Error('No cargó Clerk'));
+      document.head.append(s);
+    });
+    const clerk = window.Clerk;
+    await clerk.load();
     nube.clerk = clerk;
     clerk.addListener(() => nube.alCambiarUsuario(usuarioActual()));
     nube.alCambiarUsuario(usuarioActual());

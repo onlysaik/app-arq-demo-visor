@@ -9,7 +9,6 @@
   },
   "dependencies": {
     "@clerk/backend": "^3.41.0",
-    "@clerk/clerk-js": "^6.50.6",
     "@fontsource/ibm-plex-mono": "^5.3.2",
     "@fontsource/ibm-plex-sans": "^5.3.1",
     "@fontsource/instrument-serif": "^5.3.1",
