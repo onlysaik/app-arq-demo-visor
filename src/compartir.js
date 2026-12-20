@@ -42,7 +42,12 @@ export function linkDeModelo(urlArchivo, extra = {}) {
   const u = new URL(window.location.href);
   u.search = '';
   u.hash = '';
-  u.searchParams.set('u', urlArchivo);
+  // Link corto: b = tienda de Vercel Blob, m = carpeta/archivo
+  const url = new URL(urlArchivo);
+  const tienda = url.hostname.split('.')[0];
+  const ruta = url.pathname.replace(/^\/modelos\//, '');
+  u.searchParams.set('b', tienda);
+  u.searchParams.set('m', decodeURIComponent(ruta));
   for (const [k, v] of Object.entries(extra)) u.searchParams.set(k, nombreSeguro(v));
   return u.toString();
 }

@@ -258,5 +258,9 @@ function linkValido(u) {
 }
 
 const params = new URLSearchParams(window.location.search);
+if (params.get('b') && params.get('m') && /^[a-z0-9]+$/i.test(params.get('b'))) {
+  const ruta = params.get('m').split('/').map(encodeURIComponent).join('/');
+  params.set('u', `https://${params.get('b')}.public.blob.vercel-storage.com/modelos/${ruta}`);
+}
 if (linkValido(params.get('u'))) abrirDesdeLink(params);
 else mostrarCasaEjemplo();
