@@ -43,8 +43,8 @@ function ponerNombre(n) {
 
 const AYUDAS = {
   orbitar: tactil ? 'Un dedo: girar · Dos dedos: acercar y mover' : 'Arrastra: girar · Rueda: acercar · Clic derecho: mover',
-  arriba: tactil ? 'Un dedo: mover · Dos dedos: acercar y girar · Usa el corte para ver por dentro' : 'Arrastra: mover · Rueda: acercar · Usa el corte para ver por dentro',
-  recorrer: tactil ? 'Joystick izquierdo: moverse · Derecho: girar · Doble toque en el suelo: ir ahí' : 'W A S D o flechas: moverse · Arrastra: mirar · Shift: correr · Doble clic en el suelo: ir ahí',
+  arriba: tactil ? 'Toca el plano para recorrer desde ahí · Un dedo: mover · Dos dedos: acercar' : 'Haz clic en el plano para recorrer desde ahí · Arrastra: mover · Rueda: acercar',
+  recorrer: tactil ? 'Izquierdo: moverse · Derecho: girar · Para entrar a otro lugar, tócalo en «Desde arriba»' : 'W A S D o flechas: moverse · Arrastra: mirar · Shift: correr · Para entrar a otro lugar, haz clic en «Desde arriba»',
 };
 
 function alCambiarModo(modo) {
@@ -58,6 +58,9 @@ function alCambiarModo(modo) {
   const joy = modo === 'recorrer' && tactil;
   $('#joy-mover').hidden = !joy;
   $('#joy-mirar').hidden = !joy;
+  document.body.classList.toggle('con-joy', joy);
+  $('#btn-girar').hidden = joy;
+  $('#btn-encuadrar').hidden = joy;
   $('#lienzo').focus();
 }
 visor.alCambiarModo = alCambiarModo;

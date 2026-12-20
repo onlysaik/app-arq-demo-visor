@@ -241,6 +241,17 @@ export class Visor {
     const t = this.caja.getSize(new THREE.Vector3());
     const R = this.recorrido;
     // Si es la casa de ejemplo, partimos frente a la puerta; si no, frente al modelo
+    if (this.puntoElegido) {
+      const p = this.puntoElegido;
+      this.puntoElegido = null;
+      this.camara.position.set(p.x, p.y + this._ojos(), p.z);
+      this.camara.up.set(0, 1, 0);
+      R.yaw = 0; // mirando hacia arriba del plano
+      R.pitch = 0;
+      R.velY = 0;
+      this._orientar();
+      return;
+    }
     const interior = this.puntoInicio ? null : this._puntoInterior();
     const inicio = this.puntoInicio
       ? this.puntoInicio.clone()
@@ -352,6 +363,30 @@ export class Visor {
     }
   }
 
+  // Punto del piso bajo un toque en la vista desde arriba (respeta el corte de altura)
+  _pisoEnPlanta(xp, yp) {
+    const rect = this.canvas.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((xp - rect.left) / rect.width) * 2 - 1, -((yp - rect.top) / rect.height) * 2 + 1);
+    this.rayo.far = Infinity;
+    this.rayo.firstHitOnly = false;
+    this.rayo.setFromCamera(ndc, this.camaraArriba);
+    const hits = this.rayo.intersectObjects(this.mallas, false);
+    this.rayo.firstHitOnly = true;
+    const conCorte = this.renderer.clippingPlanes.length > 0;
+    const limite = conCorte ? this.planoCorte.constant : Infinity;
+    // Con corte: el primer piso visible. Sin corte: el piso más bajo (así no quedamos sobre el techo)
+    if (!conCorte) hits.reverse();
+    for (const h of hits) {
+      if (h.point.y > limite || !h.face) continue;
+      const n = h.face.normal.clone().transformDirection(h.object.matrixWorld);
+      if (n.y < 0.6) continue;
+      // Que haya espacio para estar de pie (no bajo una mesa)
+      if (this._choca(h.point.clone().add(new THREE.Vector3(0, 0.05, 0)), new THREE.Vector3(0, 1, 0), this._ojos() * 0.9)) continue;
+      return h.point.clone();
+    }
+    return null;
+  }
+
   // Doble clic / doble toque en el suelo: ir a ese punto
   irA(xPantalla, yPantalla) {
     if (this.modo !== 'recorrer') return;
@@ -397,6 +432,24 @@ export class Visor {
     this.canvas.addEventListener('pointerup', soltar);
     this.canvas.addEventListener('pointercancel', soltar);
     this.canvas.addEventListener('dblclick', (e) => this.irA(e.clientX, e.clientY));
+
+    // Vista desde arriba: un toque/clic corto (sin arrastrar) elige dónde empezar a recorrer
+    let toquePlanta = null;
+    this.canvas.addEventListener('pointerdown', (e) => {
+      if (this.modo !== 'arriba' || !e.isPrimary) return;
+      toquePlanta = { x: e.clientX, y: e.clientY, t: performance.now(), multi: false };
+    });
+    this.canvas.addEventListener('pointerdown', (e) => { if (!e.isPrimary && toquePlanta) toquePlanta.multi = true; });
+    this.canvas.addEventListener('pointerup', (e) => {
+      if (this.modo !== 'arriba' || !toquePlanta || !e.isPrimary) return;
+      const t = toquePlanta; toquePlanta = null;
+      if (t.multi || performance.now() - t.t > 350 || Math.hypot(e.clientX - t.x, e.clientY - t.y) > 8) return;
+      const p = this._pisoEnPlanta(e.clientX, e.clientY);
+      if (p) {
+        this.puntoElegido = p;
+        this.ponerModo('recorrer');
+      }
+    });
     let ultimoToque = 0;
     this.canvas.addEventListener('pointerup', (e) => {
       if (e.pointerType !== 'touch') return;
