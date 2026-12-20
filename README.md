@@ -188,7 +188,7 @@ Este proyecto se construyó conversando con un asistente de IA (Claude Code). En
 
 ## Créditos y licencias
 
-- Código: ver [LICENSE](LICENSE).
+- Código: licencia [MIT](LICENSE). Puedes usarlo, copiarlo y modificarlo, incluso con fines comerciales, manteniendo el aviso de copyright.
 - Three.js, three-mesh-bvh y rhino3dm: MIT. web-ifc: MPL-2.0. Tipografías: SIL Open Font License.
 - La maqueta «Casa Las Encinas» es original de este proyecto.
 
