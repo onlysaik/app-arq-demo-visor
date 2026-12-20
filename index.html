@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#14161a" />
+  <title>App-Arquitectura · Visor 3D</title>
+  
+</head>
+<body>
+  <div id="app">
+    <canvas id="lienzo"></canvas>
+
+    <header class="barra">
+      <div class="marca">
+        <span class="logo">▲</span>
+        <div>
+          <strong>App-Arquitectura</strong>
+          <small id="nombre-modelo">Casa de ejemplo</small>
+        </div>
+      </div>
+      <div class="acciones">
+        <button id="btn-subidas" class="btn fantasma" title="Mis subidas">Mis subidas</button>
+        <button id="btn-subir" class="btn">Subir modelo</button>
+        <button id="btn-compartir" class="btn primario">Compartir</button>
+      </div>
+      <input id="input-archivo" type="file" multiple hidden
+        accept=".glb,.gltf,.bin,.obj,.mtl,.stl,.fbx,.3dm,.dae,.3ds,.ply,.png,.jpg,.jpeg,.webp" />
+    </header>
+
+    <nav class="modos" role="tablist">
+      <button data-modo="orbitar" class="activo">Orbitar</button>
+      <button data-modo="arriba">Desde arriba</button>
+      <button data-modo="recorrer">Recorrer</button>
+    </nav>
+
+    <div id="herramientas" class="herramientas">
+      <label id="control-corte" class="corte" hidden>
+        Corte de altura
+        <input id="corte" type="range" min="0" max="1" step="0.01" value="1" />
+      </label>
+      <button id="btn-girar" class="btn chico fantasma" title="Si el modelo aparece acostado, gíralo">Girar eje</button>
+      <button id="btn-encuadrar" class="btn chico fantasma" title="Volver a encuadrar el modelo">Encuadrar</button>
+    </div>
+
+    <p id="ayuda" class="ayuda"></p>
+
+    <div id="joy-mover" class="joystick izq" hidden><div class="perilla"></div><span>Moverse</span></div>
+    <div id="joy-mirar" class="joystick der" hidden><div class="perilla"></div><span>Girar</span></div>
+
+    <div id="soltar" class="soltar" hidden><div>Suelta tu archivo aquí</div></div>
+
+    <div id="cargando" class="cargando" hidden>
+      <div class="girador"></div>
+      <p id="cargando-texto">Cargando…</p>
+    </div>
+
+    <div id="aviso" class="aviso" hidden></div>
+
+    <dialog id="dlg-compartir" class="dialogo">
+      <form method="dialog">
+        <h2>Compartir modelo</h2>
+        <p class="sub">Quien abra este link o escanee el QR verá el modelo en 3D, sin crear cuenta.</p>
+        <canvas id="qr"></canvas>
+        <div class="fila">
+          <input id="link" readonly />
+          <button id="btn-copiar" type="button" class="btn">Copiar</button>
+        </div>
+        <div class="fila">
+          <button id="btn-share-nativo" type="button" class="btn fantasma" hidden>Enviar…</button>
+          <button id="btn-descargar-qr" type="button" class="btn fantasma">Descargar QR</button>
+          <button class="btn primario" value="cerrar">Listo</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="dlg-subidas" class="dialogo">
+      <form method="dialog">
+        <h2>Mis subidas</h2>
+        <p class="sub">Se recuerdan solo en este navegador.</p>
+        <ul id="lista-subidas"></ul>
+        <div class="fila"><button class="btn primario" value="cerrar">Cerrar</button></div>
+      </form>
+    </dialog>
+  </div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

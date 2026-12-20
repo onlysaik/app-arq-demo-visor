@@ -1,0 +1,22 @@
+{
+  "name": "app-arq-demo-visor",
+  "version": "1.0.0",
+  "description": "Demo del visor 3D de App-Arquitectura",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "vite build",
+    "preview": "vite preview --host"
+  },
+  "dependencies": {
+    "@vercel/blob": "^3.0.0",
+    "qrcode": "^1.5.4",
+    "rhino3dm": "^8.32.1",
+    "three": "^0.187.0",
+    "three-mesh-bvh": "^0.10.1"
+  },
+  "devDependencies": {
+    "vite": "^8.4.4"
+  },
+  "private": true,
+  "type": "module"
+}
