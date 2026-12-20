@@ -241,18 +241,39 @@ export class Visor {
     const t = this.caja.getSize(new THREE.Vector3());
     const R = this.recorrido;
     // Si es la casa de ejemplo, partimos frente a la puerta; si no, frente al modelo
+    const interior = this.puntoInicio ? null : this._puntoInterior();
     const inicio = this.puntoInicio
       ? this.puntoInicio.clone()
-      : new THREE.Vector3(c.x, 0, this.caja.max.z + Math.min(3, t.z * 0.3 + 1));
-    const piso = this._pisoBajo(new THREE.Vector3(inicio.x, this.caja.max.y + 1, inicio.z), 1e5);
+      : interior || new THREE.Vector3(c.x, 0, this.caja.max.z + Math.min(3, t.z * 0.3 + 1));
+    const piso = interior ? interior.y : this._pisoBajo(new THREE.Vector3(inicio.x, this.caja.max.y + 1, inicio.z), 1e5);
     inicio.y = (piso ?? 0) + this._ojos();
     this.camara.position.copy(inicio);
     this.camara.up.set(0, 1, 0);
-    R.yaw = Math.atan2(-(c.x - inicio.x), -(c.z - inicio.z));
+    R.yaw = interior ? (t.x > t.z ? Math.PI / 2 : 0) : Math.atan2(-(c.x - inicio.x), -(c.z - inicio.z));
     if (this.puntoInicio) R.yaw = 0;
     R.pitch = 0;
     R.velY = 0;
     this._orientar();
+  }
+
+  // Busca un punto de partida dentro del edificio: piso libre cerca del centro
+  _puntoInterior() {
+    const t = this.caja.getSize(new THREE.Vector3());
+    if (t.y < 2) return null; // objetos chicos: mejor mirarlos desde afuera
+    const c = this.caja.getCenter(new THREE.Vector3());
+    const base = this.caja.min.y;
+    const ojos = this._ojos();
+    const offs = [[0, 0], [0.2, 0], [-0.2, 0], [0, 0.2], [0, -0.2], [0.3, 0.3], [-0.3, -0.3], [0.3, -0.3], [-0.3, 0.3]];
+    for (const [fx, fz] of offs) {
+      const x = c.x + fx * t.x, z = c.z + fz * t.z;
+      const desde = new THREE.Vector3(x, base + ojos + 0.1, z);
+      const piso = this._pisoBajo(desde, ojos + 0.6);
+      if (piso === null || piso - base > 0.5) continue; // sin piso o encima de un mueble
+      // que haya espacio libre a la altura de la cabeza
+      if (this._choca(new THREE.Vector3(x, piso + 0.3, z), new THREE.Vector3(0, 1, 0), ojos)) continue;
+      return new THREE.Vector3(x, piso, z);
+    }
+    return null;
   }
 
   _ojos() {
