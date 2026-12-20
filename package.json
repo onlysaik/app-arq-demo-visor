@@ -8,11 +8,19 @@
     "preview": "vite preview --host"
   },
   "dependencies": {
+    "@clerk/backend": "^3.41.0",
+    "@clerk/clerk-js": "^6.50.6",
+    "@fontsource/ibm-plex-mono": "^5.3.2",
+    "@fontsource/ibm-plex-sans": "^5.3.1",
+    "@fontsource/instrument-serif": "^5.3.1",
+    "@neondatabase/serverless": "^1.2.2",
     "@vercel/blob": "^3.0.0",
+    "botid": "^1.5.16",
     "qrcode": "^1.5.4",
     "rhino3dm": "^8.32.1",
     "three": "^0.187.0",
-    "three-mesh-bvh": "^0.10.1"
+    "three-mesh-bvh": "^0.10.1",
+    "web-ifc": "^0.0.81"
   },
   "devDependencies": {
     "vite": "^8.4.4"

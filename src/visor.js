@@ -1,4 +1,4 @@
-// Visor 3D: escena, cámaras y los tres modos (orbitar, desde arriba, recorrer).
+// Visor 3D: escena, cámaras y los tres modos (orbitar, desde arriba, interior tipo Street View).
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -8,58 +8,67 @@ THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
 THREE.BufferGeometry.prototype.disposeBoundsTree = disposeBoundsTree;
 THREE.Mesh.prototype.raycast = acceleratedRaycast;
 
-const OJOS = 1.6;          // altura de los ojos (m)
-const RADIO = 0.3;         // radio del "cuerpo" para chocar con muros
-const ESCALON = 0.45;      // altura máxima que se puede subir
-const VELOCIDAD = 1.8;     // m/s caminando
-const GIRO = 2.2;          // rad/s con joystick o flechas
+const OJOS = 1.6; // altura de los ojos (m)
+const ABAJO = new THREE.Vector3(0, -1, 0);
+const ARRIBA = new THREE.Vector3(0, 1, 0);
 
 export class Visor {
   constructor(canvas) {
     this.canvas = canvas;
     this.modo = 'orbitar';
     this.alCambiarModo = () => {};
+    this.alTocarPunto = null; // si está definido, el próximo toque en el modelo se entrega aquí (para etiquetas)
 
     const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true }));
     r.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
     r.toneMapping = THREE.ACESFilmicToneMapping;
-    r.toneMappingExposure = 1.0;
 
     const s = (this.escena = new THREE.Scene());
-    s.background = new THREE.Color(0xcfdce6);
+    s.background = new THREE.Color(0xefeeea);
     const pmrem = new THREE.PMREMGenerator(r);
     s.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    s.environmentIntensity = 0.6;
+    s.environmentIntensity = 0.55;
 
-    s.add(new THREE.HemisphereLight(0xffffff, 0x8d8a80, 1.2));
-    const sol = (this.sol = new THREE.DirectionalLight(0xfff4e0, 2.2));
+    s.add(new THREE.HemisphereLight(0xffffff, 0x8d8a80, 1.15));
+    const sol = (this.sol = new THREE.DirectionalLight(0xfffaf0, 2.1));
     sol.castShadow = true;
     sol.shadow.mapSize.set(2048, 2048);
     sol.shadow.bias = -0.0005;
     sol.shadow.normalBias = 0.02;
     s.add(sol, sol.target);
 
-    this.suelo = new THREE.Mesh(
-      new THREE.CircleGeometry(1, 64),
-      new THREE.ShadowMaterial({ opacity: 0.18 })
-    );
+    this.suelo = new THREE.Mesh(new THREE.CircleGeometry(1, 64), new THREE.ShadowMaterial({ opacity: 0.14 }));
     this.suelo.rotation.x = -Math.PI / 2;
     this.suelo.receiveShadow = true;
     s.add(this.suelo);
+    this.grilla = new THREE.GridHelper(1, 20, 0xc9c6bd, 0xdcdad3);
+    this.grilla.material.transparent = true;
+    this.grilla.material.opacity = 0.7;
+    s.add(this.grilla);
+
+    // Marcador del suelo (dónde vas a ir al tocar)
+    const anillo = new THREE.Mesh(
+      new THREE.RingGeometry(0.22, 0.27, 48),
+      new THREE.MeshBasicMaterial({ color: 0x16161a, transparent: true, opacity: 0.75, depthTest: false })
+    );
+    anillo.rotation.x = -Math.PI / 2;
+    anillo.renderOrder = 10;
+    anillo.visible = false;
+    this.anillo = anillo;
+    s.add(anillo);
 
     this.contenedor = new THREE.Group();
     s.add(this.contenedor);
     this.modelo = null;
+    this.mallas = [];
     this.caja = new THREE.Box3(new THREE.Vector3(-5, 0, -5), new THREE.Vector3(5, 3, 5));
 
-    // Cámaras
     this.camara = new THREE.PerspectiveCamera(55, 1, 0.05, 2000);
     this.camaraArriba = new THREE.OrthographicCamera(-10, 10, 10, -10, 0.1, 5000);
     this.camaraActiva = this.camara;
 
-    // Controles
     this.orbita = new OrbitControls(this.camara, canvas);
     this.orbita.enableDamping = true;
     this.orbita.maxPolarAngle = Math.PI * 0.495;
@@ -74,23 +83,17 @@ export class Visor {
     this.planta.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
     this.planta.enabled = false;
 
-    // Corte horizontal (para ver la planta por dentro)
     this.planoCorte = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e6);
-    this.corte = 1; // 0..1 de la altura del modelo
+    this.corte = 1;
 
-    // Recorrido
-    this.recorrido = {
-      yaw: 0, pitch: 0,
-      teclas: new Set(),
-      mover: new THREE.Vector2(),   // joystick izquierdo (x: lado, y: adelante)
-      mirar: new THREE.Vector2(),   // joystick derecho (x: giro, y: arriba/abajo)
-      velY: 0,
-    };
+    // Vista interior
+    this.interior = { yaw: 0, pitch: 0, teclas: new Set(), viaje: null };
     this.rayo = new THREE.Raycaster();
     this.rayo.firstHitOnly = true;
     this._instalarEntradas();
 
     this.reloj = new THREE.Timer();
+    this.alCuadro = [];
     this._redimensionar();
     window.addEventListener('resize', () => this._redimensionar());
     r.setAnimationLoop(() => this._cuadro());
@@ -98,7 +101,7 @@ export class Visor {
 
   // ---------- Modelo ----------
 
-  ponerModelo(objeto, { zArriba = false, nombre = '' } = {}) {
+  ponerModelo(objeto, { zArriba = false } = {}) {
     if (this.modelo) {
       this.contenedor.remove(this.modelo);
       this._liberar(this.modelo);
@@ -108,7 +111,6 @@ export class Visor {
     envoltorio.add(objeto);
     if (zArriba) objeto.rotation.x = -Math.PI / 2;
     this.modelo = envoltorio;
-    this.nombre = nombre;
     this.contenedor.add(envoltorio);
     this._normalizar();
     this.encuadrar();
@@ -119,6 +121,7 @@ export class Visor {
     this.modeloCrudo.rotation.x += -Math.PI / 2;
     this._normalizar();
     this.encuadrar();
+    this.alGirar?.();
   }
 
   _normalizar() {
@@ -130,11 +133,9 @@ export class Visor {
     if (caja.isEmpty()) throw new Error('El archivo no tiene geometría visible.');
     const tam = caja.getSize(new THREE.Vector3());
     const mayor = Math.max(tam.x, tam.y, tam.z);
-    // Adivinar unidades: los modelos de arquitectura suelen venir en mm o cm
-    let escala = 1;
+    let escala = 1; // los modelos de arquitectura suelen venir en mm o cm
     if (mayor > 3000) escala = 0.001;
     else if (mayor > 300) escala = 0.01;
-    this.escalaUnidades = escala;
     m.scale.setScalar(escala);
     m.updateMatrixWorld(true);
     caja = new THREE.Box3().setFromObject(m, true);
@@ -143,27 +144,28 @@ export class Visor {
     m.updateMatrixWorld(true);
     this.caja = new THREE.Box3().setFromObject(m, true);
 
-    // Árbol de colisiones para caminar
     this.mallas = [];
     m.traverse((o) => {
-      if (o.isMesh && o.visible && o.geometry) {
+      if (o.isMesh && o.visible && o.geometry && !o.userData.espacio) {
         if (!o.geometry.boundsTree) o.geometry.computeBoundsTree();
         if (!(o.material && o.material.transparent && o.material.opacity < 0.5)) this.mallas.push(o);
       }
     });
 
-    // Sol y sombras a la medida del modelo
     const t = this.caja.getSize(new THREE.Vector3());
     const r = Math.max(t.x, t.z, t.y) * 0.75 + 2;
     this.radio = r;
     this.sol.position.set(r * 0.8, r * 1.4, r * 0.6);
-    this.sol.target.position.set(0, 0, 0);
     const sc = this.sol.shadow.camera;
     sc.left = sc.bottom = -r; sc.right = sc.top = r;
     sc.near = 0.1; sc.far = r * 5;
     sc.updateProjectionMatrix();
     this.suelo.scale.setScalar(r * 1.6);
     this.suelo.position.y = -0.001;
+    const paso = Math.pow(10, Math.floor(Math.log10(Math.max(t.x, t.z) / 2 || 1)));
+    this.grilla.scale.setScalar(paso * 20 > r * 3 ? paso * 20 : Math.ceil((r * 3) / paso) * paso);
+    this.grilla.position.y = -0.002;
+    this.anillo.scale.setScalar(this._ojos() / OJOS);
     this.camara.near = Math.max(0.02, r / 2000);
     this.camara.far = r * 40;
     this.camara.updateProjectionMatrix();
@@ -174,14 +176,18 @@ export class Visor {
     const c = this.caja.getCenter(new THREE.Vector3());
     const t = this.caja.getSize(new THREE.Vector3());
     const d = Math.max(t.x, t.y, t.z);
-    if (this.modo === 'orbitar' || this.modo === 'recorrer') {
-      const dist = d / (2 * Math.tan(THREE.MathUtils.degToRad(this.camara.fov / 2))) * 1.3 + d * 0.3;
-      this.orbita.target.copy(c);
-      this.camara.position.copy(c).add(new THREE.Vector3(0.75, 0.55, 1).normalize().multiplyScalar(dist));
+    const dist = (d / (2 * Math.tan(THREE.MathUtils.degToRad(55 / 2)))) * 1.25 + d * 0.3;
+    this.orbita.target.copy(c);
+    this._posOrbita = c.clone().add(new THREE.Vector3(0.75, 0.55, 1).normalize().multiplyScalar(dist));
+    if (this.modo === 'orbitar') {
+      this.camara.position.copy(this._posOrbita);
+      this.camara.fov = 55;
+      this.camara.updateProjectionMatrix();
       this.orbita.update();
     }
+    this._guardadoOrbita = null;
     this._encuadrarPlanta();
-    if (this.modo === 'recorrer') this._inicioRecorrido();
+    if (this.modo === 'interior') this._inicioInterior();
   }
 
   _encuadrarPlanta() {
@@ -198,26 +204,35 @@ export class Visor {
     this.planta.update();
   }
 
+  // Centra la vista desde arriba en un punto (para la leyenda)
+  centrarPlanta(p) {
+    const dx = p.x - this.planta.target.x, dz = p.z - this.planta.target.z;
+    this.planta.target.x += dx; this.planta.target.z += dz;
+    this.camaraArriba.position.x += dx; this.camaraArriba.position.z += dz;
+    this.planta.update();
+  }
+
   // ---------- Modos ----------
 
   ponerModo(modo) {
     if (modo === this.modo) return;
-    const antes = this.modo;
-    if (antes === 'orbitar') this._guardadoOrbita = { pos: this.camara.position.clone(), obj: this.orbita.target.clone() };
+    if (this.modo === 'orbitar') this._guardadoOrbita = { pos: this.camara.position.clone(), obj: this.orbita.target.clone() };
     this.modo = modo;
     this.orbita.enabled = modo === 'orbitar';
     this.planta.enabled = modo === 'arriba';
     this.camaraActiva = modo === 'arriba' ? this.camaraArriba : this.camara;
+    this.anillo.visible = false;
+    this.camara.fov = 55;
+    this.camara.updateProjectionMatrix();
 
     if (modo === 'orbitar') {
-      if (this._guardadoOrbita) {
-        this.camara.position.copy(this._guardadoOrbita.pos);
-        this.orbita.target.copy(this._guardadoOrbita.obj);
-      }
+      const g = this._guardadoOrbita;
+      this.camara.position.copy(g ? g.pos : this._posOrbita);
+      if (g) this.orbita.target.copy(g.obj);
       this.camara.up.set(0, 1, 0);
       this.orbita.update();
     }
-    if (modo === 'recorrer') this._inicioRecorrido();
+    if (modo === 'interior') this._inicioInterior();
     this._aplicarCorte();
     this.alCambiarModo(modo);
   }
@@ -229,59 +244,133 @@ export class Visor {
 
   _aplicarCorte() {
     const activo = this.modo === 'arriba' && this.corte < 0.999;
-    const alto = this.caja.max.y;
-    this.planoCorte.constant = activo ? Math.max(0.05, this.corte * alto) : 1e6;
+    this.planoCorte.constant = activo ? Math.max(0.05, this.corte * this.caja.max.y) : 1e6;
     this.renderer.clippingPlanes = activo ? [this.planoCorte] : [];
   }
 
-  // ---------- Recorrido en primera persona ----------
+  // ---------- Vista interior (tipo Street View) ----------
 
-  _inicioRecorrido() {
-    const c = this.caja.getCenter(new THREE.Vector3());
-    const t = this.caja.getSize(new THREE.Vector3());
-    const R = this.recorrido;
-    // Si es la casa de ejemplo, partimos frente a la puerta; si no, frente al modelo
-    if (this.puntoElegido) {
-      const p = this.puntoElegido;
-      this.puntoElegido = null;
-      this.camara.position.set(p.x, p.y + this._ojos(), p.z);
-      this.camara.up.set(0, 1, 0);
-      R.yaw = 0; // mirando hacia arriba del plano
-      R.pitch = 0;
-      R.velY = 0;
+  /** Ir a un punto del piso. Desde otro modo cambia a la vista interior. */
+  irA(piso, { mirarHacia = null, animar = true, mejorVista = false } = {}) {
+    const destino = new THREE.Vector3(piso.x, piso.y + this._ojos(), piso.z);
+    if (mejorVista && !mirarHacia) {
+      const desde = this.modo === 'interior' ? this.camara.position : null;
+      const yaw = this._mejorYaw(destino, desde);
+      mirarHacia = destino.clone().add(new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw)));
+    }
+    if (this.modo !== 'interior') {
+      this._destinoInicial = { destino, mirarHacia };
+      this.ponerModo('interior');
+      return;
+    }
+    const I = this.interior;
+    const yaw0 = I.yaw;
+    let yaw1 = I.yaw;
+    if (mirarHacia) yaw1 = Math.atan2(-(mirarHacia.x - destino.x), -(mirarHacia.z - destino.z));
+    else {
+      const dir = destino.clone().sub(this.camara.position);
+      if (Math.hypot(dir.x, dir.z) > 0.5) yaw1 = Math.atan2(-dir.x, -dir.z);
+    }
+    let d = yaw1 - yaw0;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    if (!animar) {
+      this.camara.position.copy(destino);
+      I.yaw = yaw0 + d;
       this._orientar();
       return;
     }
+    // Cambio de piso: en vez de atravesar la losa, fundido rápido
+    if (Math.abs(destino.y - this.camara.position.y) > 1.5) {
+      I.viaje = null;
+      this.canvas.style.opacity = '0';
+      clearTimeout(this._fundido);
+      this._fundido = setTimeout(() => {
+        this.camara.position.copy(destino);
+        I.yaw = yaw0 + d;
+        I.pitch = 0;
+        this._orientar();
+        this.canvas.style.opacity = '1';
+      }, 200);
+      return;
+    }
+    const dist = this.camara.position.distanceTo(destino);
+    I.viaje = {
+      desde: this.camara.position.clone(), hasta: destino, yaw0, yaw1: yaw0 + d,
+      t: 0, dur: THREE.MathUtils.clamp(dist / 6, 0.45, 1.6),
+    };
+  }
+
+  // Hacia dónde mirar al llegar: la dirección con la vista más abierta (prefiriendo la del viaje)
+  _mejorYaw(ojo, desde) {
+    let preferido = null;
+    if (desde) {
+      const d = ojo.clone().sub(desde);
+      if (Math.hypot(d.x, d.z) > 0.5) preferido = Math.atan2(-d.x, -d.z);
+    }
+    const N = 36, dist = [];
+    const dir = new THREE.Vector3();
+    for (let i = 0; i < N; i++) {
+      const yaw = (i / N) * Math.PI * 2;
+      dir.set(-Math.sin(yaw), -0.05, -Math.cos(yaw)).normalize();
+      this.rayo.set(ojo, dir);
+      this.rayo.far = 20;
+      const hit = this.rayo.intersectObjects(this.mallas, false)[0];
+      dist.push(hit ? hit.distance : 20);
+    }
+    // Promedio en un abanico de ±30° para no elegir una puerta angosta
+    let mejor = 0, puntaje = -Infinity;
+    for (let i = 0; i < N; i++) {
+      let suma = 0;
+      for (let k = -3; k <= 3; k++) suma += Math.min(dist[(i + k + N) % N], 7);
+      const yaw = (i / N) * Math.PI * 2;
+      let p = suma / 7;
+      if (preferido !== null) p += 1.5 * Math.cos(yaw - preferido);
+      if (p > puntaje) { puntaje = p; mejor = yaw; }
+    }
+    return mejor;
+  }
+
+  _inicioInterior() {
+    const I = this.interior;
+    I.viaje = null;
+    I.pitch = 0;
+    this.camara.up.set(0, 1, 0);
+    if (this._destinoInicial) {
+      const { destino, mirarHacia } = this._destinoInicial;
+      this._destinoInicial = null;
+      this.camara.position.copy(destino);
+      I.yaw = mirarHacia ? Math.atan2(-(mirarHacia.x - destino.x), -(mirarHacia.z - destino.z)) : 0;
+      this._orientar();
+      return;
+    }
+    const c = this.caja.getCenter(new THREE.Vector3());
+    const t = this.caja.getSize(new THREE.Vector3());
     const interior = this.puntoInicio ? null : this._puntoInterior();
     const inicio = this.puntoInicio
       ? this.puntoInicio.clone()
       : interior || new THREE.Vector3(c.x, 0, this.caja.max.z + Math.min(3, t.z * 0.3 + 1));
-    const piso = interior ? interior.y : this._pisoBajo(new THREE.Vector3(inicio.x, this.caja.max.y + 1, inicio.z), 1e5);
+    const piso = interior ? interior.y
+      : this.puntoInicio ? (this._pisoBajo(new THREE.Vector3(inicio.x, inicio.y + 1, inicio.z), 3) ?? inicio.y)
+      : this._pisoBajo(new THREE.Vector3(inicio.x, this.caja.max.y + 1, inicio.z), 1e5);
     inicio.y = (piso ?? 0) + this._ojos();
     this.camara.position.copy(inicio);
-    this.camara.up.set(0, 1, 0);
-    R.yaw = interior ? (t.x > t.z ? Math.PI / 2 : 0) : Math.atan2(-(c.x - inicio.x), -(c.z - inicio.z));
-    if (this.puntoInicio) R.yaw = 0;
-    R.pitch = 0;
-    R.velY = 0;
+    I.yaw = this.puntoInicio ? 0 : interior ? (t.x > t.z ? Math.PI / 2 : 0) : Math.atan2(-(c.x - inicio.x), -(c.z - inicio.z));
     this._orientar();
   }
 
-  // Busca un punto de partida dentro del edificio: piso libre cerca del centro
+  // Punto de partida dentro del edificio: piso libre cerca del centro
   _puntoInterior() {
     const t = this.caja.getSize(new THREE.Vector3());
-    if (t.y < 2) return null; // objetos chicos: mejor mirarlos desde afuera
+    if (t.y < 2) return null;
     const c = this.caja.getCenter(new THREE.Vector3());
     const base = this.caja.min.y;
     const ojos = this._ojos();
     const offs = [[0, 0], [0.2, 0], [-0.2, 0], [0, 0.2], [0, -0.2], [0.3, 0.3], [-0.3, -0.3], [0.3, -0.3], [-0.3, 0.3]];
     for (const [fx, fz] of offs) {
       const x = c.x + fx * t.x, z = c.z + fz * t.z;
-      const desde = new THREE.Vector3(x, base + ojos + 0.1, z);
-      const piso = this._pisoBajo(desde, ojos + 0.6);
-      if (piso === null || piso - base > 0.5) continue; // sin piso o encima de un mueble
-      // que haya espacio libre a la altura de la cabeza
-      if (this._choca(new THREE.Vector3(x, piso + 0.3, z), new THREE.Vector3(0, 1, 0), ojos)) continue;
+      const piso = this._pisoBajo(new THREE.Vector3(x, base + ojos + 0.1, z), ojos + 0.6);
+      if (piso === null || piso - base > 0.5) continue;
+      if (this._choca(new THREE.Vector3(x, piso + 0.3, z), ARRIBA, ojos)) continue;
       return new THREE.Vector3(x, piso, z);
     }
     return null;
@@ -293,13 +382,13 @@ export class Visor {
   }
 
   _orientar() {
-    const R = this.recorrido;
-    R.pitch = THREE.MathUtils.clamp(R.pitch, -1.35, 1.35);
-    this.camara.quaternion.setFromEuler(new THREE.Euler(R.pitch, R.yaw, 0, 'YXZ'));
+    const I = this.interior;
+    I.pitch = THREE.MathUtils.clamp(I.pitch, -1.35, 1.35);
+    this.camara.quaternion.setFromEuler(new THREE.Euler(I.pitch, I.yaw, 0, 'YXZ'));
   }
 
   _pisoBajo(desde, maxDist) {
-    this.rayo.set(desde, new THREE.Vector3(0, -1, 0));
+    this.rayo.set(desde, ABAJO);
     this.rayo.far = maxDist;
     const hit = this.rayo.intersectObjects(this.mallas, false)[0];
     return hit ? hit.point.y : null;
@@ -311,152 +400,160 @@ export class Visor {
     return this.rayo.intersectObjects(this.mallas, false).length > 0;
   }
 
-  _pasoRecorrido(dt) {
-    const R = this.recorrido;
-    const k = R.teclas;
-    const escalaVel = this._ojos() / OJOS;
-    // Mirar
-    let giro = R.mirar.x * GIRO;
-    let cabeceo = R.mirar.y * GIRO * 0.6;
-    if (k.has('ArrowLeft') || k.has('KeyQ')) giro -= GIRO;
-    if (k.has('ArrowRight') || k.has('KeyE')) giro += GIRO;
-    R.yaw -= giro * dt;
-    R.pitch += cabeceo * dt;
-    this._orientar();
-
-    // Moverse
-    let adelante = R.mover.y, lado = R.mover.x;
-    if (k.has('KeyW') || k.has('ArrowUp')) adelante += 1;
-    if (k.has('KeyS') || k.has('ArrowDown')) adelante -= 1;
-    if (k.has('KeyA')) lado -= 1;
-    if (k.has('KeyD')) lado += 1;
-    const correr = k.has('ShiftLeft') || k.has('ShiftRight') ? 2.5 : 1;
-    const fwd = new THREE.Vector3(-Math.sin(R.yaw), 0, -Math.cos(R.yaw));
-    const der = new THREE.Vector3(Math.cos(R.yaw), 0, -Math.sin(R.yaw));
-    const mov = fwd.multiplyScalar(adelante).add(der.multiplyScalar(lado));
-    if (mov.lengthSq() > 1) mov.normalize();
-    mov.multiplyScalar(VELOCIDAD * escalaVel * correr * dt);
-
-    const pos = this.camara.position;
-    const ojos = this._ojos();
-    const radio = RADIO * escalaVel;
-    // Probar cada eje por separado para deslizar contra los muros
-    for (const eje of ['x', 'z']) {
-      const d = mov[eje];
-      if (Math.abs(d) < 1e-6) continue;
-      const dir = new THREE.Vector3(eje === 'x' ? Math.sign(d) : 0, 0, eje === 'z' ? Math.sign(d) : 0);
-      const pies = pos.y - ojos;
-      const alturas = [pies + ESCALON * escalaVel + 0.05, pies + ojos * 0.6, pos.y];
-      const bloqueado = alturas.some((h) => this._choca(new THREE.Vector3(pos.x, h, pos.z), dir, Math.abs(d) + radio));
-      if (!bloqueado) pos[eje] += d;
-    }
-
-    // Gravedad y escalones
-    const piso = this._pisoBajo(new THREE.Vector3(pos.x, pos.y - ojos + ESCALON * escalaVel, pos.z), 1e5);
-    const objetivo = (piso ?? 0) + ojos;
-    if (pos.y > objetivo + 0.01) {
-      R.velY -= 9.8 * escalaVel * dt;
-      pos.y = Math.max(objetivo, pos.y + R.velY * dt);
-    } else {
-      R.velY = 0;
-      pos.y += (objetivo - pos.y) * Math.min(1, dt * 12);
-    }
+  /** Busca el piso bajo un punto (para la leyenda). */
+  pisoBajoPunto(p) {
+    const y = this._pisoBajo(new THREE.Vector3(p.x, p.y + 0.2, p.z), 50);
+    return new THREE.Vector3(p.x, y ?? this.caja.min.y, p.z);
   }
 
-  // Punto del piso bajo un toque en la vista desde arriba (respeta el corte de altura)
-  _pisoEnPlanta(xp, yp) {
+  _ndc(xp, yp) {
     const rect = this.canvas.getBoundingClientRect();
-    const ndc = new THREE.Vector2(((xp - rect.left) / rect.width) * 2 - 1, -((yp - rect.top) / rect.height) * 2 + 1);
+    return new THREE.Vector2(((xp - rect.left) / rect.width) * 2 - 1, -((yp - rect.top) / rect.height) * 2 + 1);
+  }
+
+  /** Primer impacto con el modelo bajo un punto de la pantalla (respeta el corte). */
+  impacto(xp, yp) {
     this.rayo.far = Infinity;
     this.rayo.firstHitOnly = false;
-    this.rayo.setFromCamera(ndc, this.camaraArriba);
+    this.rayo.setFromCamera(this._ndc(xp, yp), this.camaraActiva);
     const hits = this.rayo.intersectObjects(this.mallas, false);
+    this.rayo.firstHitOnly = true;
+    const limite = this.renderer.clippingPlanes.length ? this.planoCorte.constant : Infinity;
+    return hits.find((h) => h.point.y <= limite) || null;
+  }
+
+  // Piso donde se puede estar de pie bajo un toque
+  _pisoTocado(xp, yp) {
+    this.rayo.far = Infinity;
+    this.rayo.firstHitOnly = false;
+    this.rayo.setFromCamera(this._ndc(xp, yp), this.camaraActiva);
+    let hits = this.rayo.intersectObjects(this.mallas, false);
     this.rayo.firstHitOnly = true;
     const conCorte = this.renderer.clippingPlanes.length > 0;
     const limite = conCorte ? this.planoCorte.constant : Infinity;
-    // Con corte: el primer piso visible. Sin corte: el piso más bajo (así no quedamos sobre el techo)
-    if (!conCorte) hits.reverse();
+    if (this.modo === 'arriba' && !conCorte) hits = hits.reverse(); // sin corte: el piso más bajo, no el techo
     for (const h of hits) {
       if (h.point.y > limite || !h.face) continue;
       const n = h.face.normal.clone().transformDirection(h.object.matrixWorld);
-      if (n.y < 0.6) continue;
-      // Que haya espacio para estar de pie (no bajo una mesa)
-      if (this._choca(h.point.clone().add(new THREE.Vector3(0, 0.05, 0)), new THREE.Vector3(0, 1, 0), this._ojos() * 0.9)) continue;
+      if (n.y < 0.6) {
+        if (this.modo === 'interior') return null; // en interior, un muro tapa lo de atrás
+        continue;
+      }
+      if (this._choca(h.point.clone().add(new THREE.Vector3(0, 0.05, 0)), ARRIBA, this._ojos() * 0.9)) {
+        if (this.modo === 'interior') return null;
+        continue;
+      }
       return h.point.clone();
     }
     return null;
   }
 
-  // Doble clic / doble toque en el suelo: ir a ese punto
-  irA(xPantalla, yPantalla) {
-    if (this.modo !== 'recorrer') return;
-    const rect = this.canvas.getBoundingClientRect();
-    const ndc = new THREE.Vector2(((xPantalla - rect.left) / rect.width) * 2 - 1, -((yPantalla - rect.top) / rect.height) * 2 + 1);
-    this.rayo.far = Infinity;
-    this.rayo.setFromCamera(ndc, this.camara);
-    const hit = this.rayo.intersectObjects(this.mallas, false)[0];
-    if (!hit || !hit.face) return;
-    const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
-    if (n.y < 0.6) return;
-    this.camara.position.set(hit.point.x, hit.point.y + this._ojos(), hit.point.z);
-    this.recorrido.velY = 0;
-  }
-
   _instalarEntradas() {
-    const R = this.recorrido;
+    const I = this.interior;
     window.addEventListener('keydown', (e) => {
-      if (e.target.tagName === 'INPUT') return;
-      R.teclas.add(e.code);
-      if (this.modo === 'recorrer' && e.code.startsWith('Arrow')) e.preventDefault();
+      if (/INPUT|TEXTAREA/.test(e.target.tagName)) return;
+      I.teclas.add(e.code);
+      if (this.modo === 'interior' && e.code.startsWith('Arrow')) e.preventDefault();
     });
-    window.addEventListener('keyup', (e) => R.teclas.delete(e.code));
-    window.addEventListener('blur', () => R.teclas.clear());
+    window.addEventListener('keyup', (e) => I.teclas.delete(e.code));
+    window.addEventListener('blur', () => I.teclas.clear());
 
-    // Arrastrar para mirar (mouse o un dedo sobre la escena)
-    let arrastre = null;
-    this.canvas.addEventListener('pointerdown', (e) => {
-      if (this.modo !== 'recorrer') return;
-      arrastre = { id: e.pointerId, x: e.clientX, y: e.clientY };
-      this.canvas.setPointerCapture(e.pointerId);
-    });
-    this.canvas.addEventListener('pointermove', (e) => {
-      if (!arrastre || arrastre.id !== e.pointerId) return;
-      const dx = e.clientX - arrastre.x, dy = e.clientY - arrastre.y;
-      arrastre.x = e.clientX; arrastre.y = e.clientY;
-      const s = 0.0045;
-      R.yaw += dx * s;
-      R.pitch += dy * s;
-      this._orientar();
-    });
-    const soltar = (e) => { if (arrastre && arrastre.id === e.pointerId) arrastre = null; };
-    this.canvas.addEventListener('pointerup', soltar);
-    this.canvas.addEventListener('pointercancel', soltar);
-    this.canvas.addEventListener('dblclick', (e) => this.irA(e.clientX, e.clientY));
+    const punteros = new Map();
+    let toque = null;      // posible toque corto (sin arrastre)
+    let pellizco = null;
 
-    // Vista desde arriba: un toque/clic corto (sin arrastrar) elige dónde empezar a recorrer
-    let toquePlanta = null;
     this.canvas.addEventListener('pointerdown', (e) => {
-      if (this.modo !== 'arriba' || !e.isPrimary) return;
-      toquePlanta = { x: e.clientX, y: e.clientY, t: performance.now(), multi: false };
-    });
-    this.canvas.addEventListener('pointerdown', (e) => { if (!e.isPrimary && toquePlanta) toquePlanta.multi = true; });
-    this.canvas.addEventListener('pointerup', (e) => {
-      if (this.modo !== 'arriba' || !toquePlanta || !e.isPrimary) return;
-      const t = toquePlanta; toquePlanta = null;
-      if (t.multi || performance.now() - t.t > 350 || Math.hypot(e.clientX - t.x, e.clientY - t.y) > 8) return;
-      const p = this._pisoEnPlanta(e.clientX, e.clientY);
-      if (p) {
-        this.puntoElegido = p;
-        this.ponerModo('recorrer');
+      punteros.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      toque = punteros.size === 1 ? { x: e.clientX, y: e.clientY, t: performance.now() } : null;
+      if (this.modo === 'interior') {
+        this.canvas.setPointerCapture(e.pointerId);
+        if (punteros.size === 2) {
+          const [a, b] = [...punteros.values()];
+          pellizco = { d: Math.hypot(a.x - b.x, a.y - b.y), fov: this.camara.fov };
+        }
       }
     });
-    let ultimoToque = 0;
-    this.canvas.addEventListener('pointerup', (e) => {
-      if (e.pointerType !== 'touch') return;
-      const ahora = performance.now();
-      if (ahora - ultimoToque < 300) this.irA(e.clientX, e.clientY);
-      ultimoToque = ahora;
+    this.canvas.addEventListener('pointermove', (e) => {
+      const p = punteros.get(e.pointerId);
+      if (toque && Math.hypot(e.clientX - toque.x, e.clientY - toque.y) > 8) toque = null;
+      if (this.modo === 'interior') {
+        if (p && punteros.size === 1) {
+          // Arrastrar mueve la vista como en Street View (agarras el paisaje)
+          const k = (this.camara.fov / 55) * 0.0042;
+          I.yaw += (e.clientX - p.x) * k;
+          I.pitch += (e.clientY - p.y) * k;
+          I.viaje = null;
+          this._orientar();
+        } else if (p && punteros.size === 2 && pellizco) {
+          p.x = e.clientX; p.y = e.clientY;
+          const [a, b] = [...punteros.values()];
+          const d = Math.hypot(a.x - b.x, a.y - b.y);
+          this._ponerFov(pellizco.fov * (pellizco.d / Math.max(d, 1)));
+        }
+        if (!p && e.pointerType === 'mouse') this._moverAnillo(e.clientX, e.clientY);
+      }
+      if (p) { p.x = e.clientX; p.y = e.clientY; }
     });
+    const fin = (e) => {
+      punteros.delete(e.pointerId);
+      if (punteros.size < 2) pellizco = null;
+      if (e.type !== 'pointerup' || !toque) return;
+      const t = toque; toque = null;
+      if (performance.now() - t.t > 400) return;
+      this._toqueCorto(e.clientX, e.clientY);
+    };
+    this.canvas.addEventListener('pointerup', fin);
+    this.canvas.addEventListener('pointercancel', fin);
+    this.canvas.addEventListener('pointerleave', () => { this.anillo.visible = false; });
+    this.canvas.addEventListener('wheel', (e) => {
+      if (this.modo !== 'interior') return;
+      e.preventDefault();
+      this._ponerFov(this.camara.fov * Math.exp(e.deltaY * 0.001));
+    }, { passive: false });
+  }
+
+  _ponerFov(f) {
+    this.camara.fov = THREE.MathUtils.clamp(f, 25, 90);
+    this.camara.updateProjectionMatrix();
+  }
+
+  _moverAnillo(x, y) {
+    if (this.interior.viaje) return;
+    const p = this._pisoTocado(x, y);
+    this.anillo.visible = Boolean(p);
+    if (p) this.anillo.position.set(p.x, p.y + 0.02, p.z);
+    this.canvas.style.cursor = p ? 'pointer' : 'grab';
+  }
+
+  _toqueCorto(x, y) {
+    if (this.alTocarPunto) {
+      const h = this.impacto(x, y);
+      if (h) { const f = this.alTocarPunto; this.alTocarPunto = null; f(h.point.clone()); }
+      return;
+    }
+    if (this.modo === 'orbitar') return;
+    const p = this._pisoTocado(x, y);
+    if (p) this.irA(p);
+  }
+
+  _pasoInterior(dt) {
+    const I = this.interior;
+    const k = I.teclas;
+    let giro = 0, cab = 0;
+    if (k.has('ArrowLeft')) giro += 1.6;
+    if (k.has('ArrowRight')) giro -= 1.6;
+    if (k.has('ArrowUp')) cab += 1;
+    if (k.has('ArrowDown')) cab -= 1;
+    if (giro || cab) { const t = Math.min(dt, 0.05); I.yaw += giro * t; I.pitch += cab * t; this._orientar(); }
+    if (I.viaje) {
+      const v = I.viaje;
+      v.t = Math.min(1, v.t + dt / v.dur);
+      const e = v.t < 0.5 ? 4 * v.t ** 3 : 1 - (-2 * v.t + 2) ** 3 / 2;
+      this.camara.position.lerpVectors(v.desde, v.hasta, e);
+      I.yaw = v.yaw0 + (v.yaw1 - v.yaw0) * Math.min(1, e * 1.4);
+      this._orientar();
+      if (v.t >= 1) I.viaje = null;
+    }
   }
 
   // ---------- Bucle ----------
@@ -477,15 +574,17 @@ export class Visor {
     this.camara.aspect = w / h;
     this.camara.updateProjectionMatrix();
     this._ajustarOrto();
+    this.alRedimensionar?.(w, h);
   }
 
   _cuadro() {
     this.reloj.update();
-    const dt = Math.min(this.reloj.getDelta(), 0.05);
+    const dt = Math.min(this.reloj.getDelta(), 0.25); // con pocos cuadros por segundo el viaje igual dura lo mismo
     if (this.modo === 'orbitar') this.orbita.update();
     else if (this.modo === 'arriba') this.planta.update();
-    else this._pasoRecorrido(dt);
+    else this._pasoInterior(dt);
     this.renderer.render(this.escena, this.camaraActiva);
+    for (const f of this.alCuadro) f(this.camaraActiva);
   }
 
   _liberar(obj) {

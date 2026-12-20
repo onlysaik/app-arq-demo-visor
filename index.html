@@ -3,83 +3,180 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#14161a" />
+  <meta name="theme-color" content="#f5f4f0" />
+  <meta name="description" content="Visor 3D de proyectos de arquitectura: recorre, mira la planta y comparte con un link o QR." />
   <title>App-Arquitectura · Visor 3D</title>
-  
 </head>
 <body>
   <div id="app">
-    <canvas id="lienzo"></canvas>
+    <canvas id="lienzo" tabindex="0" aria-label="Modelo 3D"></canvas>
+    <div id="etiquetas" class="capa-etiquetas"></div>
 
     <header class="barra">
       <div class="marca">
-        <span class="logo">▲</span>
-        <div>
-          <strong>App-Arquitectura</strong>
-          <small id="nombre-modelo">Casa de ejemplo</small>
-        </div>
+        <span class="marca-nombre">App&#8209;Arquitectura</span>
+        <span class="separador"></span>
+        <span id="nombre-modelo" class="nombre-modelo">Casa Las Encinas</span>
       </div>
       <div class="acciones">
-        <button id="btn-subidas" class="btn fantasma" title="Mis subidas">Mis subidas</button>
-        <button id="btn-subir" class="btn">Subir modelo</button>
-        <button id="btn-compartir" class="btn primario">Compartir</button>
+        <button id="btn-info" class="btn texto solo-pc" type="button">Cómo funciona</button>
+        <button id="btn-proyectos" class="btn texto solo-pc" type="button">Mis proyectos</button>
+        <button id="btn-subir" class="btn linea solo-pc" type="button">Subir modelo</button>
+        <button id="btn-compartir" class="btn tinta" type="button">Compartir</button>
+        <button id="btn-cuenta" class="btn texto solo-pc" type="button" hidden>Ingresar</button>
+        <button id="btn-menu" class="btn icono solo-movil" type="button" aria-label="Más opciones">
+          <svg viewBox="0 0 20 20" width="18" height="18"><path d="M3 6h14M3 10h14M3 14h14" stroke="currentColor" stroke-width="1.5" fill="none"/></svg>
+        </button>
       </div>
       <input id="input-archivo" type="file" multiple hidden
-        accept=".glb,.gltf,.bin,.obj,.mtl,.stl,.fbx,.3dm,.dae,.3ds,.ply,.png,.jpg,.jpeg,.webp" />
+        accept=".ifc,.glb,.gltf,.bin,.obj,.mtl,.stl,.fbx,.3dm,.dae,.3ds,.ply,.png,.jpg,.jpeg,.webp" />
     </header>
 
-    <nav class="modos" role="tablist">
-      <button data-modo="orbitar" class="activo">Orbitar</button>
-      <button data-modo="arriba">Desde arriba</button>
-      <button data-modo="recorrer">Recorrer</button>
-    </nav>
+    <div id="menu-movil" class="menu-movil" hidden>
+      <button data-accion="subir" type="button">Subir modelo</button>
+      <button data-accion="proyectos" type="button">Mis proyectos</button>
+      <button data-accion="cuenta" type="button" id="menu-cuenta" hidden>Ingresar</button>
+      <button data-accion="info" type="button">Cómo funciona</button>
+    </div>
 
-    <div id="herramientas" class="herramientas">
-      <label id="control-corte" class="corte" hidden>
-        Corte de altura
-        <input id="corte" type="range" min="0" max="1" step="0.01" value="1" />
-      </label>
-      <button id="btn-girar" class="btn chico fantasma" title="Si el modelo aparece acostado, gíralo">Girar eje</button>
-      <button id="btn-encuadrar" class="btn chico fantasma" title="Volver a encuadrar el modelo">Encuadrar</button>
+    <aside id="panel" class="panel">
+      <button id="panel-asa" class="panel-asa" type="button" aria-expanded="false">
+        <span class="rotulo">Espacios</span>
+        <span id="panel-cuenta" class="cuenta-num">00</span>
+        <svg class="flecha" viewBox="0 0 12 12" width="12" height="12"><path d="M3 7.5 6 4.5 9 7.5" stroke="currentColor" stroke-width="1.3" fill="none"/></svg>
+      </button>
+      <div class="panel-cuerpo">
+        <div id="niveles" class="niveles" hidden></div>
+        <ol id="lista-espacios" class="lista-espacios"></ol>
+        <p id="espacios-vacio" class="vacio" hidden>Este modelo no trae nombres de espacios. Puedes agregarlos tú.</p>
+        <button id="btn-etiqueta" class="btn linea ancho" type="button">+ Agregar etiqueta</button>
+        <form id="form-etiqueta" class="form-etiqueta" hidden>
+          <p id="etiqueta-paso" class="paso">Toca el lugar del modelo donde va la etiqueta.</p>
+          <input id="etiqueta-texto" maxlength="60" placeholder="Nombre del espacio" autocomplete="off" hidden />
+          <div class="fila">
+            <button id="etiqueta-cancelar" class="btn texto" type="button">Cancelar</button>
+            <button id="etiqueta-guardar" class="btn tinta" type="submit" hidden>Guardar</button>
+          </div>
+        </form>
+
+        <div id="ficha" class="ficha" hidden>
+          <div class="ficha-fila">
+            <span id="ficha-vence" class="dato"></span>
+            <span id="ficha-visitas" class="dato"></span>
+          </div>
+          <div class="ficha-fila">
+            <button id="btn-like" class="btn linea" type="button" aria-pressed="false" title="Me gusta">
+              <svg viewBox="0 0 16 16" width="14" height="14"><path d="M8 13.5S2 10 2 5.8A2.8 2.8 0 0 1 8 4.4a2.8 2.8 0 0 1 6 1.4C14 10 8 13.5 8 13.5z" stroke="currentColor" stroke-width="1.3"/></svg>
+              <span id="like-num">0</span>
+            </button>
+            <span class="flex"></span>
+            <button id="btn-borrar" class="btn texto chico peligro" type="button" hidden>Borrar</button>
+            <button id="btn-reportar" class="btn texto chico" type="button">Reportar</button>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <div class="pie">
+      <div id="control-corte" class="corte" hidden>
+        <span class="rotulo">Corte</span>
+        <input id="corte" type="range" min="0" max="1" step="0.005" value="1" aria-label="Altura del corte" />
+        <span id="corte-valor" class="valor">—</span>
+      </div>
+      <nav class="modos" role="tablist" aria-label="Vista">
+        <button data-modo="orbitar" class="activo" type="button" role="tab">Orbitar</button>
+        <button data-modo="arriba" type="button" role="tab">Desde arriba</button>
+        <button data-modo="interior" type="button" role="tab">Interior</button>
+      </nav>
+    </div>
+
+    <div class="herramientas">
+      <button id="btn-encuadrar" class="btn icono" type="button" title="Volver a encuadrar" aria-label="Encuadrar">
+        <svg viewBox="0 0 20 20" width="18" height="18"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4" stroke="currentColor" stroke-width="1.4" fill="none"/></svg>
+      </button>
+      <button id="btn-girar" class="btn icono" type="button" title="Si el modelo aparece acostado, gíralo" aria-label="Girar eje">
+        <svg viewBox="0 0 20 20" width="18" height="18"><path d="M15.5 8A6 6 0 1 0 16 12M16 4v4h-4" stroke="currentColor" stroke-width="1.4" fill="none"/></svg>
+      </button>
+    </div>
+
+    <div id="escala" class="escala" hidden>
+      <div class="norte"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 3 7 20l5-4 5 4z" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M12 3v13l-5 4z" fill="currentColor"/></svg><span>N</span></div>
+      <div class="regla"><div id="escala-barra" class="barra-escala"></div><span id="escala-texto">5 m</span></div>
     </div>
 
     <p id="ayuda" class="ayuda"></p>
 
-    <div id="joy-mover" class="joystick izq" hidden><div class="perilla"></div><span>Moverse</span></div>
-    <div id="joy-mirar" class="joystick der" hidden><div class="perilla"></div><span>Girar</span></div>
-
-    <div id="soltar" class="soltar" hidden><div>Suelta tu archivo aquí</div></div>
+    <div id="soltar" class="soltar" hidden><div>Suelta tus archivos aquí</div></div>
 
     <div id="cargando" class="cargando" hidden>
-      <div class="girador"></div>
       <p id="cargando-texto">Cargando…</p>
+      <div class="progreso"><div id="progreso-barra"></div></div>
     </div>
 
-    <div id="aviso" class="aviso" hidden></div>
+    <div id="aviso" class="aviso" role="status" hidden></div>
 
     <dialog id="dlg-compartir" class="dialogo">
       <form method="dialog">
-        <h2>Compartir modelo</h2>
-        <p class="sub">Quien abra este link o escanee el QR verá el modelo en 3D, sin crear cuenta.</p>
-        <canvas id="qr"></canvas>
+        <header><h2>Compartir</h2><button class="cerrar" value="cerrar" aria-label="Cerrar">×</button></header>
+        <p class="sub">Quien abra este link o escanee el código verá el modelo en 3D, sin crear cuenta.</p>
+        <div class="qr-marco"><canvas id="qr"></canvas></div>
         <div class="fila">
-          <input id="link" readonly />
-          <button id="btn-copiar" type="button" class="btn">Copiar</button>
+          <input id="link" readonly aria-label="Link" />
+          <button id="btn-copiar" type="button" class="btn tinta">Copiar</button>
         </div>
-        <div class="fila">
-          <button id="btn-share-nativo" type="button" class="btn fantasma" hidden>Enviar…</button>
-          <button id="btn-descargar-qr" type="button" class="btn fantasma">Descargar QR</button>
-          <button class="btn primario" value="cerrar">Listo</button>
+        <p id="compartir-vence" class="nota"></p>
+        <div class="fila fin">
+          <button id="btn-share-nativo" type="button" class="btn linea" hidden>Enviar…</button>
+          <button id="btn-descargar-qr" type="button" class="btn linea">Descargar QR</button>
         </div>
       </form>
     </dialog>
 
-    <dialog id="dlg-subidas" class="dialogo">
+    <dialog id="dlg-proyectos" class="dialogo ancho">
       <form method="dialog">
-        <h2>Mis subidas</h2>
-        <p class="sub">Se recuerdan solo en este navegador.</p>
-        <ul id="lista-subidas"></ul>
-        <div class="fila"><button class="btn primario" value="cerrar">Cerrar</button></div>
+        <header><h2>Mis proyectos</h2><button class="cerrar" value="cerrar" aria-label="Cerrar">×</button></header>
+        <section id="sec-cuenta" hidden>
+          <h3 class="rotulo">En tu cuenta</h3>
+          <ul id="lista-cuenta" class="lista-proyectos"></ul>
+        </section>
+        <section>
+          <h3 class="rotulo">Subidos desde este navegador</h3>
+          <ul id="lista-navegador" class="lista-proyectos"></ul>
+        </section>
+        <p id="proyectos-invitacion" class="nota"></p>
+      </form>
+    </dialog>
+
+    <dialog id="dlg-reportar" class="dialogo">
+      <form method="dialog">
+        <header><h2>Reportar modelo</h2><button class="cerrar" value="cerrar" aria-label="Cerrar">×</button></header>
+        <p class="sub">Si varias personas lo reportan, el modelo se oculta.</p>
+        <label class="campo"><span class="rotulo">Motivo</span>
+          <select id="reporte-motivo">
+            <option>Contenido inapropiado</option>
+            <option>No es un modelo de arquitectura</option>
+            <option>Infringe derechos de autor</option>
+            <option>Spam</option>
+            <option>Otro</option>
+          </select>
+        </label>
+        <div class="fila fin">
+          <button class="btn texto" value="cerrar">Cancelar</button>
+          <button id="btn-enviar-reporte" class="btn tinta" type="button">Enviar reporte</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="dlg-info" class="dialogo">
+      <form method="dialog">
+        <header><h2>Cómo funciona</h2><button class="cerrar" value="cerrar" aria-label="Cerrar">×</button></header>
+        <dl class="reglas">
+          <dt>Formatos</dt><dd>IFC, glTF/GLB, OBJ+MTL, FBX, Rhino 3DM, Collada (SketchUp), 3DS, STL y PLY. Hasta <b id="r-mb">50</b> MB por archivo.</dd>
+          <dt>Sin cuenta</dt><dd>El modelo dura <b id="r-dias">7</b> días. Cada visita nueva le suma un día, hasta <b id="r-max">90</b>.</dd>
+          <dt>Con cuenta</dt><dd>Tus modelos no vencen y los ves desde cualquier equipo.</dd>
+          <dt>Leyenda</dt><dd>Si el modelo trae nombres de espacios (capas, grupos o IfcSpace) aparecen solos. Si no, agrégalos con «Agregar etiqueta».</dd>
+          <dt>Interior</dt><dd>Toca el piso o un espacio de la lista para ir ahí. Arrastra para mirar alrededor.</dd>
+        </dl>
       </form>
     </dialog>
   </div>

@@ -16,7 +16,7 @@ const BASE = import.meta.env.BASE_URL;
 
 // Formatos principales (el resto de archivos se toman como complementos: .bin, .mtl, texturas)
 export const FORMATOS = {
-  glb: 'glTF binario', gltf: 'glTF', obj: 'OBJ', stl: 'STL', fbx: 'FBX',
+  ifc: 'IFC (BIM)', glb: 'glTF binario', gltf: 'glTF', obj: 'OBJ', stl: 'STL', fbx: 'FBX',
   '3dm': 'Rhino', dae: 'Collada (SketchUp)', '3ds': '3ds Max', ply: 'PLY',
 };
 // Formatos que suelen venir con Z hacia arriba (programas CAD)
@@ -100,6 +100,11 @@ export async function cargarModelo(urlPrincipal, nombre, { manager = THREE.Defau
     case 'dae': {
       const dae = await new ColladaLoader(manager).loadAsync(urlPrincipal, progreso);
       objeto = dae.scene;
+      break;
+    }
+    case 'ifc': {
+      const { cargarIfc } = await import('./ifc.js');
+      objeto = await cargarIfc(urlPrincipal, alProgresar);
       break;
     }
     case '3ds':
