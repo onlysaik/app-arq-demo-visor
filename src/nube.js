@@ -43,7 +43,17 @@ async function iniciarCuentas(clave) {
       script(`https://${fapi}/npm/@clerk/clerk-js@6/dist/clerk.browser.js`, { clerkPublishableKey: clave }),
     ]);
     const clerk = window.Clerk;
-    await clerk.load({ ui: { ClerkUI: window.__internal_ClerkUICtor } });
+    const { esES } = await import('@clerk/localizations');
+    await clerk.load({
+      ui: { ClerkUI: window.__internal_ClerkUICtor },
+      localization: esES,
+      appearance: {
+        variables: {
+          borderRadius: '0', colorPrimary: '#16161a', colorBackground: '#fffefb', colorText: '#16161a',
+          fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
+        },
+      },
+    });
     nube.clerk = clerk;
     clerk.addListener(() => nube.alCambiarUsuario(usuarioActual()));
     nube.alCambiarUsuario(usuarioActual());
