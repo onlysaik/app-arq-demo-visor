@@ -21,6 +21,8 @@ npm run dev
 Abre http://localhost:5173. En local la subida a la nube no funciona (necesita Vercel); el visor sí.
 
 ## Publicación (Vercel)
+Publicada en https://app-arq-demo-visor.vercel.app (Blob store `app-arq-demo-visor-blob`, región São Paulo).
+
 1. Importar este repositorio en Vercel (se detecta como Vite).
 2. En el proyecto de Vercel: Storage → crear un **Blob store** público y conectarlo al proyecto (crea la variable `BLOB_READ_WRITE_TOKEN`).
 3. Volver a desplegar.
