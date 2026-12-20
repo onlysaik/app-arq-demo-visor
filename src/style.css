@@ -73,6 +73,9 @@ button, input, select { font: inherit; color: inherit; }
 }
 .menu-movil button { text-align: left; padding: 12px 16px; border: 0; border-bottom: 1px solid var(--linea); background: none; cursor: pointer; }
 .menu-movil button:last-child { border-bottom: 0; }
+.menu-movil a { padding: 12px 16px; color: var(--acento); text-decoration: none; }
+.btn.donar { color: var(--acento); text-decoration: none; }
+.reglas a { color: var(--acento); }
 
 /* ---------- Panel de espacios ---------- */
 .panel {
