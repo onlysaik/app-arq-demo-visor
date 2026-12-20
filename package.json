@@ -1,7 +1,7 @@
 {
   "name": "app-arq-demo-visor",
   "version": "1.0.0",
-  "description": "Demo del visor 3D de App-Arquitectura",
+  "description": "Visor 3D web de proyectos de arquitectura: recorrido tipo Street View, plantas por piso, leyenda de espacios y compartir por link y QR.",
   "scripts": {
     "dev": "vite --host",
     "build": "vite build",
@@ -26,5 +26,22 @@
     "vite": "^8.4.4"
   },
   "private": true,
-  "type": "module"
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/onlysaik/app-arq-demo-visor.git"
+  },
+  "homepage": "https://app-arq-demo-visor.vercel.app",
+  "keywords": [
+    "three.js",
+    "arquitectura",
+    "visor-3d",
+    "ifc",
+    "bim",
+    "vercel",
+    "street-view"
+  ],
+  "engines": {
+    "node": ">=20"
+  }
 }
